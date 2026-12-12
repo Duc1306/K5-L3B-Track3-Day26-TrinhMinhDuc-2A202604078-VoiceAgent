@@ -23,6 +23,25 @@ def test_normalize_strips_vietnamese_diacritics():
     assert normalize("Độ TRỄ là gì?") == "do tre la gi"
 
 
+def test_normalize_matches_written_and_spelled_percentages():
+    assert normalize("Đạt 75%") == normalize("Đạt 75 phần trăm")
+
+
+def test_search_recognizes_aliases_without_adding_them_to_the_answer():
+    entries = parse_markdown(
+        "## Giờ mở cửa thư viện?\n"
+        "<!-- aliases: lịch hoạt động | thời gian phục vụ độc giả -->\n"
+        "Thư viện mở từ 8 giờ.\n"
+        "## Làm thẻ thư viện ở đâu?\n"
+        "Làm thẻ tại quầy lễ tân.\n"
+    )
+    hits = KnowledgeBase(entries).search("lich hoat dong", min_score=0.5)
+
+    assert hits[0].entry.question == "Giờ mở cửa thư viện?"
+    assert hits[0].entry.answer == "Thư viện mở từ 8 giờ."
+    assert entries[1].aliases == ()
+
+
 def test_parse_markdown_entries():
     entries = parse_markdown(KB_TEXT)
     assert [e.question for e in entries] == ["Giờ mở cửa thư viện?", "Làm thẻ thư viện ở đâu?"]
@@ -59,3 +78,15 @@ def test_project_knowledge_base_is_valid():
     assert len(kb) >= 5
     questions = [e.question for e in kb.entries]
     assert len(questions) == len(set(questions)), "Có câu hỏi bị trùng heading"
+
+
+def test_project_demo_question_finds_the_lab_overview(base_env):
+    kb = KnowledgeBase.from_file(ROOT / "knowledge" / "faq.md")
+    cfg = load_config(base_env)
+    hits = kb.search(
+        "Bạn giải thích mục tiêu của bài lab và cách bot hoạt động được không?",
+        top_k=1,
+        min_score=cfg.kb_min_score,
+    )
+    assert hits
+    assert hits[0].entry.question == "Mục tiêu của lab Day 26 là gì?"

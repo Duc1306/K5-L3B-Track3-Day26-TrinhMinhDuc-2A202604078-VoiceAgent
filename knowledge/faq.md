@@ -5,13 +5,15 @@ FAQ cho học viên Track 3 xây dựng trợ lý hỏi đáp bằng giọng nó
 [quy định](../RULES.md), [tiêu chí chấm](../RUBRIC.md) và [hướng dẫn tuning](../docs/02-tuning.md).
 
 ## Mục tiêu của lab Day 26 là gì?
-Bạn xây dựng một trợ lý hỏi đáp bằng giọng nói tiếng Việt trên trình duyệt. Bot phải tra tài liệu trước khi trả lời câu hỏi kiến thức, từ chối lịch sự khi thiếu thông tin và cho người dùng nói chen ngang.
+<!-- aliases: mục tiêu của bài lab | cách bot hoạt động | trợ lý hỏi đáp hoạt động thế nào -->
+Bạn xây dựng trợ lý hỏi đáp bằng giọng nói tiếng Việt trên trình duyệt. Bot chuyển giọng nói thành văn bản, tra tài liệu rồi đọc câu trả lời. Bot từ chối lịch sự nếu tài liệu thiếu thông tin và cho phép người dùng nói chen ngang.
 
 ## Lab cho phép làm nhóm mấy người?
 Bạn có thể làm cá nhân hoặc lập nhóm hai đến ba người. Nếu làm nhóm, cả nhóm dùng một repo của trưởng nhóm.
 
 ## Đặt tên repo cá nhân theo mẫu nào?
-Tên repo cá nhân gồm K5, mã lớp L3A hoặc L3B, Track3, Day26, họ tên, mã số sinh viên và VoiceAgent, theo đúng thứ tự đó. Viết họ tên không dấu, không khoảng trắng và dùng dấu gạch nối giữa các phần.
+<!-- aliases: các thành phần của tên repo cá nhân | định dạng tên kho mã nguồn GitHub -->
+Tên repo, tức repository của bài cá nhân, gồm K5, mã lớp L3A hoặc L3B, Track3, Day26, họ tên, mã số sinh viên và VoiceAgent, theo đúng thứ tự đó. Viết họ tên không dấu, không khoảng trắng và dùng dấu gạch nối giữa các phần.
 
 ## Làm nhóm điền thông tin thành viên ở đâu?
 Điền tên nhóm, lớp, họ tên, mã sinh viên, vai trò và phần việc của từng người vào file TEAM. Mỗi thành viên tự viết phần cá nhân, ghi công việc, commit hoặc file chính và điều học được.
@@ -20,12 +22,14 @@ Tên repo cá nhân gồm K5, mã lớp L3A hoặc L3B, Track3, Day26, họ tên
 Chạy lệnh voice agent run, rồi mở trang client của localhost ở cổng 7860 trên Chrome hoặc Edge. Bấm Connect, cấp quyền micro và nói thử năm câu để kiểm tra cấu hình gốc.
 
 ## Knowledge base cần tối thiểu bao nhiêu mục FAQ?
-Chọn một chủ đề có tài liệu thật và viết ít nhất mười lăm mục hỏi đáp của riêng bạn trong file FAQ. Mỗi mục có một tiêu đề câu hỏi và phần trả lời bên dưới.
+<!-- aliases: số mục hỏi đáp cần viết | mục hỏi đáp đã đủ chưa | số lượng câu trong FAQ -->
+Số lượng mục hỏi đáp tối thiểu là mười lăm. Chọn một chủ đề có tài liệu thật và viết FAQ của riêng bạn. Mỗi mục có một tiêu đề câu hỏi và phần trả lời bên dưới.
 
 ## Viết bộ câu hỏi eval bao nhiêu câu, đánh dấu ngoài phạm vi thế nào?
 Viết ít nhất mười lăm câu, trong đó ít nhất ba câu ngoài phạm vi. Với câu trong phạm vi, trường expect chứa đúng tiêu đề FAQ mong đợi. Với câu ngoài phạm vi, đặt expect bằng null.
 
 ## Retrieval accuracy tối thiểu phải đạt bao nhiêu phần trăm?
+<!-- aliases: ngưỡng tỷ lệ tra cứu đúng | bao nhiêu phần trăm thì qua ngưỡng retrieval -->
 Chạy voice agent eval để kiểm tra kết quả tra cứu từ câu hỏi dạng văn bản. Tỷ lệ đúng phải đạt ít nhất tám mươi phần trăm, tính cả việc tìm đúng mục và việc không trả kết quả cho câu ngoài phạm vi.
 
 ## Tuning phải thử mấy cấu hình và hỏi mấy câu mỗi cấu hình?
@@ -38,6 +42,7 @@ Thử ít nhất ba cấu hình và hỏi cùng một bộ ít nhất năm câu 
 Với cấu hình cuối, đọc thành tiếng toàn bộ câu hỏi trong bộ eval. Dựa vào transcript để ghi câu hệ thống nghe được, tóm tắt câu bot trả lời và đối chiếu với tài liệu, rồi phân tích các lỗi đáng chú ý.
 
 ## Transcript được lưu ở đâu và đưa vào báo cáo ra sao?
+<!-- aliases: thư mục lưu bản chép lời | vị trí lưu nhật ký hội thoại -->
 Mỗi phiên có một file transcript định dạng JSONL trong thư mục logs. Chỉ đưa trích đoạn cần thiết vào tài liệu đánh giá và xoá thông tin cá nhân trước khi đưa vào.
 
 ## Clip demo bắt buộc trình diễn những tình huống nào, dài bao lâu?
@@ -56,9 +61,10 @@ Hạn nộp là hai mươi ba giờ năm mươi chín phút ngày làm lab, theo
 Chạy ruff check chấm, pytest gạch ngang q và voice agent submission check ở thư mục dự án. Kiểm tra thêm GitHub Actions xanh, tên repo đúng mẫu và video mở được bằng cửa sổ ẩn danh.
 
 ## Dùng ChatGPT hoặc công cụ AI có cần khai báo không?
-Bạn được dùng AI để viết code và tài liệu, và phải ghi công cụ nào đã hỗ trợ phần nào trong báo cáo nộp bài. Bạn phải giải thích được phần mình nộp. Số liệu độ trễ, transcript và kết quả đánh giá phải đến từ lần đo thật.
+Bạn được dùng công cụ AI như ChatGPT, Copilot hoặc Claude để viết code và tài liệu. Ghi công cụ nào đã hỗ trợ phần nào trong mục khai báo sử dụng AI của báo cáo nộp bài. Bạn phải giải thích được phần mình nộp. Số liệu độ trễ, transcript và kết quả đánh giá phải đến từ lần đo thật.
 
 ## API key và bản ghi âm có được commit lên GitHub không?
+<!-- aliases: lỡ đẩy khóa API lên GitHub | xử lý khóa OpenAI bị lộ | thu hồi API key -->
 Chỉ lưu API key trong file môi trường chấm env trên máy. Không commit file này, API key, ghi âm hay video. Nếu đã lỡ commit key, thu hồi key đó ngay ở trang của nhà cung cấp.
 
 ## Bài nâng cao bonus được cộng tối đa bao nhiêu điểm?

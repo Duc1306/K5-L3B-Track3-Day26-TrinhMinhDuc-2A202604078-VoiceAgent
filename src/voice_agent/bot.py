@@ -1,6 +1,6 @@
 """Voice agent hỏi đáp — pipeline Pipecat.
 
-    Mic ─► transport.input ─► STT ─► user aggregator ─► LLM (+tool search_knowledge)
+    Mic ─► transport.input ─► STT ─► user aggregator ─► grounding ─► LLM (+tool)
          ─► TTS ─► transport.output ─► Loa
                                    └─► assistant aggregator (lưu lịch sử hội thoại)
 
@@ -30,6 +30,7 @@ from pipecat.turns.user_mute.always_user_mute_strategy import AlwaysUserMuteStra
 from pipecat.workers.runner import WorkerRunner
 
 from .config import AgentConfig, load_config
+from .grounding import GroundingGuard
 from .knowledge import KnowledgeBase
 from .prompts import build_system_prompt
 from .services import build_llm, build_stt, build_tts, build_vad
@@ -46,7 +47,7 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: A
     stt = build_stt(cfg)
     llm = build_llm(cfg, build_system_prompt(cfg))
     tts = build_tts(cfg)
-    llm.register_function(SEARCH_KNOWLEDGE, make_knowledge_handler(kb, cfg))
+    llm.register_function(SEARCH_KNOWLEDGE, make_knowledge_handler(kb, cfg, use_transcript=True))
 
     context = LLMContext(tools=ToolsSchema(standard_tools=[knowledge_tool_schema()]))
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
@@ -63,6 +64,7 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: A
             transport.input(),
             stt,
             user_aggregator,
+            GroundingGuard(kb, cfg),
             llm,
             tts,
             transport.output(),

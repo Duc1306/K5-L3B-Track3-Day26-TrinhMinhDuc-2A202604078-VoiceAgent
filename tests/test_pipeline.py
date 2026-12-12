@@ -6,6 +6,9 @@ Fail ở đây thường do (1) đổi provider mà chưa cập nhật services.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
 
 from voice_agent.config import load_config
@@ -84,6 +87,67 @@ async def test_tool_handler_returns_result(base_env):
 
     await make_knowledge_handler(kb, cfg)(Params())
     assert captured["found"] is True
+
+
+async def test_grounding_guard_checks_current_question(base_env):
+    from pipecat.frames.frames import LLMContextFrame, TTSSpeakFrame
+    from pipecat.processors.aggregators.llm_context import LLMContext
+    from pipecat.processors.frame_processor import FrameDirection
+
+    from voice_agent.grounding import GroundingGuard
+    from voice_agent.knowledge import KnowledgeBase
+    from voice_agent.prompts import not_found_reply
+
+    cfg = load_config(base_env)
+    guard = GroundingGuard(KnowledgeBase.from_file(cfg.knowledge_path), cfg)
+    guard.push_frame = AsyncMock()
+    context = LLMContext(messages=[{"role": "user", "content": "Câu hỏi"}])
+    frame = LLMContextFrame(context)
+
+    await guard.process_frame(frame, FrameDirection.DOWNSTREAM)
+
+    assert context.tool_choice == "required"
+    guard.push_frame.assert_awaited_once_with(frame, FrameDirection.DOWNSTREAM)
+    guard.push_frame.reset_mock()
+
+    context.add_message({"role": "user", "content": "Xin chào, giá vàng hôm nay bao nhiêu?"})
+    await guard.process_frame(frame, FrameDirection.DOWNSTREAM)
+
+    guard.push_frame.assert_awaited_once()
+    response = guard.push_frame.await_args.args[0]
+    assert isinstance(response, TTSSpeakFrame)
+    assert response.text == not_found_reply(cfg.language)
+    guard.push_frame.reset_mock()
+
+    context.add_message({"role": "user", "content": "Xin chào!"})
+    await guard.process_frame(frame, FrameDirection.DOWNSTREAM)
+
+    assert context.tool_choice == "auto"
+    guard.push_frame.assert_awaited_once_with(frame, FrameDirection.DOWNSTREAM)
+
+
+async def test_grounded_tool_uses_the_spoken_question(base_env):
+    from pipecat.processors.aggregators.llm_context import LLMContext
+
+    from voice_agent.knowledge import KnowledgeBase
+
+    cfg = load_config(base_env)
+    context = LLMContext(messages=[{"role": "user", "content": "Câu hỏi"}], tool_choice="required")
+    callback = AsyncMock()
+    params = SimpleNamespace(
+        arguments={"query": "giá vàng hôm nay"},
+        context=context,
+        result_callback=callback,
+    )
+
+    kb = KnowledgeBase.from_file(cfg.knowledge_path)
+    await make_knowledge_handler(kb, cfg, use_transcript=True)(params)
+
+    callback.assert_awaited_once()
+    result = callback.await_args.args[0]
+    assert result["query"] == "Câu hỏi"
+    assert result["found"] is True
+    assert context.tool_choice == "none"
 
 
 def test_system_prompt_enforces_voice_and_grounding(base_env):

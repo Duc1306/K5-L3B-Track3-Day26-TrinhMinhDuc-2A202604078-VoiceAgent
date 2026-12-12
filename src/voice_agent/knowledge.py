@@ -5,13 +5,15 @@
     # Tiêu đề tuỳ ý (bỏ qua)
 
     ## Câu hỏi 1?
+    <!-- aliases: Cách hỏi tương đương | Cụm từ người dùng hay nói -->
     Câu trả lời 1, có thể nhiều dòng.
 
     ## Câu hỏi 2?
     ...
 
 Tìm kiếm chuẩn hoá tiếng Việt (bỏ dấu, chữ thường) và so khớp unigram + bigram âm tiết,
-nên "do tre la gi" vẫn khớp với "Độ trễ là gì?". Đây là baseline: học viên có thể
+nên "do tre la gi" vẫn khớp với "Độ trễ là gì?". Dòng aliases cung cấp cách hỏi tương đương
+để lập chỉ mục và không xuất hiện trong câu trả lời. Học viên có thể
 thay bằng embedding/RAG trong bài nâng cao, miễn giữ nguyên interface ``search``.
 """
 
@@ -38,6 +40,7 @@ ANSWER_WEIGHT = 0.6
 class Entry:
     question: str
     answer: str
+    aliases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,7 @@ def normalize(text: str) -> str:
     text = text.lower().replace("đ", "d")
     text = unicodedata.normalize("NFD", text)
     text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+    text = re.sub(r"(?<=\d)\s*%|\bphan tram\b", " percent ", text)
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
@@ -76,6 +80,7 @@ def parse_markdown(text: str) -> list[Entry]:
     entries: list[Entry] = []
     question: str | None = None
     body: list[str] = []
+    aliases: list[str] = []
 
     def flush() -> None:
         if question is None:
@@ -83,17 +88,20 @@ def parse_markdown(text: str) -> list[Entry]:
         answer = "\n".join(body).strip()
         if not answer:
             raise KnowledgeBaseError(f"Câu hỏi không có câu trả lời: {question!r}")
-        entries.append(Entry(question=question, answer=answer))
+        entries.append(Entry(question=question, answer=answer, aliases=tuple(aliases)))
 
     for line in text.splitlines():
         if line.startswith("## "):
             flush()
             question = line[3:].strip()
             body = []
+            aliases = []
             if not question:
                 raise KnowledgeBaseError("Có heading '## ' rỗng")
         elif line.startswith("# ") or question is None:
             continue
+        elif marker := re.fullmatch(r"<!--\s*aliases:\s*(.*?)\s*-->", line.strip()):
+            aliases.extend(alias.strip() for alias in marker[1].split("|") if alias.strip())
         else:
             body.append(line)
     flush()
@@ -105,7 +113,12 @@ class KnowledgeBase:
         if not entries:
             raise KnowledgeBaseError("Knowledge base rỗng: cần ít nhất một mục '## Câu hỏi'")
         self.entries = entries
-        self._index = [(e, ngrams(e.question), ngrams(e.answer)) for e in entries]
+        self._index = []
+        for entry in entries:
+            question_terms = ngrams(entry.question)
+            for alias in entry.aliases:
+                question_terms.update(ngrams(alias))
+            self._index.append((entry, question_terms, ngrams(entry.answer)))
         # IDF: n-gram xuất hiện ở ít mục thì quan trọng hơn. N-gram không có trong tài liệu
         # nhận trọng số cao nhất, nên câu hỏi ngoài phạm vi sẽ có điểm thấp.
         df: dict[str, int] = {}
@@ -127,7 +140,7 @@ class KnowledgeBase:
         """Trả về tối đa ``top_k`` mục có điểm >= ``min_score``, điểm giảm dần.
 
         Điểm nằm trong [0, 1]: tổng trọng số IDF của n-gram câu hỏi khớp với mục
-        (khớp ở heading tính nặng hơn khớp ở câu trả lời), chia cho tổng trọng số của
+        (khớp ở heading hoặc alias tính nặng hơn khớp ở câu trả lời), chia cho tổng trọng số của
         mọi n-gram trong câu hỏi. Hoà điểm thì ưu tiên mục có heading cụ thể hơn.
         """
         query_grams = ngrams(query)

@@ -61,7 +61,7 @@ quadrantChart
 | `LLM_TEMPERATURE` | Thấp (0–0.3): bám tài liệu, ổn định. Cao: tự nhiên hơn nhưng dễ "sáng tác" |
 | `KB_MIN_SCORE` | Cao: từ chối nhiều hơn (an toàn). Thấp: trả lời được nhiều hơn nhưng dễ lấy nhầm mục |
 | `AGENT_PERSONA` | Giọng điệu. Không đưa kiến thức vào persona — kiến thức để trong `knowledge/` |
-| Heading trong `faq.md` | Retrieval so khớp heading nặng hơn phần trả lời: viết heading chứa từ khoá người dùng hay nói |
+| Heading và cách hỏi tương đương trong `faq.md` | Hệ thống ưu tiên khớp tiêu đề và các cụm trong chú thích `<!-- aliases: cách hỏi 1 \| cách hỏi 2 -->`. Chú thích giúp tra cứu, phần trả lời được lấy từ nội dung FAQ. |
 
 Kiểm tra nhanh một câu: `voice-agent ask "câu hỏi"` → xem điểm của từng mục.
 

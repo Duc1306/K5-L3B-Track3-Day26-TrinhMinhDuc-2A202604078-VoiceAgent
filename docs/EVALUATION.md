@@ -1,6 +1,6 @@
 # Đánh giá end-to-end
 
-Đánh giá toàn bộ 22 câu trong `eval/questions.json` qua âm thanh WebRTC với cấu hình chốt
+Lần chạy CP5 ban đầu đánh giá toàn bộ 22 câu trong `eval/questions.json` qua âm thanh WebRTC với cấu hình chốt
 `VAD_STOP_SECS=0.4`. Các câu được giọng Microsoft An trên Windows đọc thành tiếng. Ba câu
 viết không dấu được thêm dấu khi phát âm và đo lại trong một phiên riêng sau khi sửa lỗi mã
 hóa đầu vào ở lần chạy đầu. Hệ thống xử lý âm thanh qua STT, tra cứu, LLM và TTS. Cột STT
@@ -70,3 +70,53 @@ chỉ dẫn không có trong tài liệu hoặc đưa ra câu trả lời trái 
 3. **LLM bỏ qua tool.** Ở câu 14, STT nghe đúng về việc nộp LMS, nhưng bot trả lời theo suy đoán
    và mâu thuẫn với quy định mỗi thành viên tự nộp. Đề xuất kiểm tra ở tầng ứng dụng rằng đã có
    kết quả tra cứu cho lượt hỏi kiến thức trước khi cho phép phát âm thanh trả lời.
+
+## 5. Đánh giá lại sau khi siết tra cứu
+
+Phát lại cùng 22 đoạn âm thanh của CP5 qua WebRTC, giữ `VAD_STOP_SECS=0.4`. Ba câu đã từng đo
+lại riêng trong CP5 được phát trong cùng phiên với các câu khác ở lượt này. Bản cải tiến gợi ý
+từ vựng cho OpenAI STT, tra theo transcript và phát lời từ chối trực tiếp nếu FAQ không có mục
+đạt ngưỡng. Retrieval offline vẫn đạt 22/22.
+
+| Chỉ số | CP5 ban đầu | Sau cải tiến |
+| --- | ---: | ---: |
+| Đúng tài liệu trong phạm vi | 7/18 | 12/18 |
+| Từ chối đúng ngoài phạm vi | 2/4 | 4/4 |
+| Lượt xử lý đúng | 9/22 | 16/22 |
+| Câu có chi tiết trái hoặc thiếu căn cứ trong tài liệu | 2 | 1 |
+| Độ trễ trung bình (s) | 5,80 | 4,59 |
+
+Các câu 1, 4, 9, 14 và 15 chuyển từ sai sang đúng. Ở câu 14, bot gọi `search_knowledge` và
+trả lời rằng mỗi thành viên vẫn phải tự nộp link lên LMS dù trưởng nhóm đã gửi. Cả bốn câu
+ngoài phạm vi đều bị từ chối với lời báo thiếu thông tin trong tài liệu.
+
+Sáu câu trong phạm vi còn sai là 2, 5, 6, 7, 11 và 17. Câu 5 vẫn thiếu kết quả phù hợp khi
+tra từ transcript. Ở câu 6, bot nói đúng giá trị `null` nhưng lặp cụm STT nghe sai “đề Herbert”
+thay cho tên trường `expect`, nên lượt đó được tính sai. Các câu còn lại mất từ khóa khi nhận dạng.
+Kết quả từng lượt lưu cục bộ trong `logs/cp5-grounding/vad-0.4-results.json`.
+
+## 6. Đánh giá lại cách hỏi tương đương
+
+Bổ sung cách hỏi tương đương vào chỉ mục FAQ, quy đổi ký hiệu `%` về cùng dạng với “phần trăm”
+và yêu cầu LLM giữ thuật ngữ lấy từ tài liệu. Phát lại 22 đoạn âm thanh đã dùng ở mục 5 qua
+WebRTC với `VAD_STOP_SECS=0.4` và `KB_MIN_SCORE=0.2`. Retrieval offline đạt 22/22.
+
+| Chỉ số trên 22 câu | Sau khi siết tra cứu | Sau khi bổ sung cách hỏi tương đương |
+| --- | ---: | ---: |
+| Đúng tài liệu trong phạm vi | 12/18 | 14/18 |
+| Từ chối đúng ngoài phạm vi | 4/4 | 4/4 |
+| Lượt xử lý đúng | 16/22 | 18/22 |
+| Độ trễ trung bình (s) | 4,59 | 4,35 |
+
+Các câu 2, 5, 7 và 17 chuyển sang đúng, lần lượt về tên repo, số mục FAQ, ngưỡng tra cứu
+và cách xử lý khi lộ API key. Câu 9 và 16 chuyển sang sai vì STT nghe sai từ `latency`
+và `Copilot`. Câu 11 tiếp tục thiếu từ khóa `transcript` hoặc `JSONL`. Ở câu 6, bot nêu đúng
+trường `expect` và giá trị `null` nhưng vẫn lặp một tên bộ câu hỏi không có trong FAQ,
+nên chấm sai lượt này.
+
+Hai câu thử bổ sung qua giọng nói hỏi về lịch bảo trì Google Drive và người chấm của lớp.
+Bot từ chối cả hai. STT nghe sai “Drive” trong câu thứ nhất, nên chạy thêm đúng câu đó bằng
+văn bản qua cùng truy vấn FAQ và prompt. Tool tìm được mục chia sẻ video trên Google Drive,
+và LLM vẫn từ chối trả lời về lịch bảo trì. Hai câu thử bổ sung không tính vào kết quả 18/22.
+
+Kết quả từng lượt và thử nghiệm văn bản lưu cục bộ trong `logs/cp5-grounding-v2/`.

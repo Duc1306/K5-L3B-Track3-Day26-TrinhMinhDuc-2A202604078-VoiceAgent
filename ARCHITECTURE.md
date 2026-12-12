@@ -9,30 +9,41 @@ Phạm vi gồm checkpoint, tiêu chí chấm, đánh giá, video demo và quy �
 Mic ─► SmallWebRTC ─► STT ─► Bộ gom lượt nói (Silero VAD + smart-turn)
                                      │
                                      ▼
-Loa ◄── SmallWebRTC ◄── TTS ◄─────── LLM ◄──► search_knowledge ◄── FAQ
+                              Kiểm tra FAQ
+                               │         │
+                Từ chối ◄──────┘         └──► LLM ◄──► search_knowledge ◄── FAQ
+                     │                          │
+                     └──────────► TTS ◄─────────┘
+                                   │
+                                  Loa qua SmallWebRTC
 ```
 
 Pipecat gửi âm thanh vào STT và dùng VAD cùng smart-turn để xác định khi nào lượt nói kết thúc.
-LLM tra FAQ trước khi trả lời. TTS phát câu trả lời qua WebRTC. Bộ gom lượt người dùng và
+Bộ kiểm tra tra FAQ theo transcript trước khi chuyển câu hỏi vào LLM. TTS phát câu trả lời
+hoặc lời từ chối qua WebRTC. Bộ gom lượt người dùng và
 bộ gom lượt bot ghi câu nhận dạng, câu trả lời và cờ ngắt lời vào `logs/transcript-*.jsonl`.
 
 ## 2. Thành phần và cấu hình chốt
 
 | Thành phần | Provider / model | Tham số chính | Lý do chọn |
 | --- | --- | --- | --- |
-| STT | OpenAI `gpt-4o-transcribe` | `AGENT_LANGUAGE=vi` | Nhận dạng tiếng Việt, dùng cùng provider với pipeline đã đo. |
+| STT | OpenAI `gpt-4o-transcribe` | `AGENT_LANGUAGE=vi`, `STT_PROMPT` | Gợi ý các thuật ngữ lab như LMS, FAQ, retrieval và transcript khi nhận dạng tiếng Việt. |
 | LLM | OpenAI `gpt-4.1-mini` | `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300` | Hỗ trợ function calling và câu trả lời ngắn cho TTS. |
 | TTS | OpenAI `gpt-realtime-2.1-mini` | `TTS_VOICE=marin`, `TTS_SPEED=1.0` | Phát giọng nói theo luồng ở tốc độ thử nghiệm. |
 | VAD / turn-taking | Silero VAD và smart-turn của Pipecat | `VAD_STOP_SECS=0.4`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | Kết quả đo CP4 ở mức 0,4 giây đạt 3/5 câu đúng và không tách câu ngập ngừng. |
-| Knowledge base | 21 mục trong `knowledge/faq.md`, tổng hợp từ tài liệu lab | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | Tra cứu theo từ khóa tiếng Việt đã bỏ dấu, ưu tiên khớp tiêu đề. Ngưỡng 0,2 đạt 22/22 ở CP3. |
+| Knowledge base | 21 mục trong `knowledge/faq.md`, tổng hợp từ tài liệu lab | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | Tra cứu theo từ khóa đã bỏ dấu, chuẩn hóa `%` và “phần trăm”, ưu tiên tiêu đề và cách hỏi tương đương. |
 
 ## 3. Grounding và an toàn
 
-System prompt yêu cầu LLM gọi `search_knowledge` với mọi câu hỏi kiến thức và chỉ dùng thông tin
-tool trả về. Nếu điểm của mọi mục thấp hơn ngưỡng, tool trả `found=false`. Prompt hướng dẫn bot
-từ chối lịch sự và gợi ý chủ đề khác. Câu chào hoặc cảm ơn có thể trả lời trực tiếp. Với câu nghe
-không rõ, bot được hướng dẫn hỏi lại ngắn gọn. Đây là ràng buộc bằng prompt, hiệu quả được kiểm
-tra bằng câu trả lời thực tế ở CP5.
+`GroundingGuard` tra `search_knowledge` bằng transcript của lượt hiện tại. Khi không có mục đạt
+`KB_MIN_SCORE`, pipeline gửi lời từ chối cố định trực tiếp tới TTS. Các câu chào, cảm ơn và
+tạm biệt ngắn được chuyển tới LLM để trả lời tự nhiên.
+
+Với mục đạt ngưỡng, API OpenAI mặc định bắt buộc LLM gọi tool trước khi trả lời. Handler tra theo
+transcript của người dùng, kể cả khi LLM đã diễn đạt lại truy vấn. Lượt diễn đạt sau tool dùng
+bằng chứng của lượt hiện tại và giữ đúng tên file, lệnh, trường dữ liệu và giá trị từ FAQ.
+System prompt yêu cầu từ chối nếu mục tìm được thiếu dữ kiện cụ thể.
+Anthropic và các endpoint tương thích OpenAI dùng hướng dẫn gọi tool trong system prompt.
 
 JSONL lưu văn bản, vai trò và thời điểm của lượt nói. Tóm tắt cấu hình trong log terminal che
 phần lớn giá trị API key. File `.env`, log thô, audio và video được giữ cục bộ. Báo cáo đánh giá
@@ -40,7 +51,8 @@ chỉ trích nội dung cần để đối chiếu từng câu.
 
 ## 4. Thí nghiệm tuning
 
-**Cách đo.** Chạy bot qua WebRTC với các dịch vụ OpenAI của cấu hình gốc. Mỗi cấu hình
+**Cách đo ở CP4.** Chạy bot qua WebRTC với các dịch vụ OpenAI của cấu hình gốc, trước khi bổ sung
+kiểm tra tài liệu và gợi ý từ vựng STT. Mỗi cấu hình
 dùng cùng năm đoạn tiếng Việt do giọng Microsoft An trên Windows đọc. Câu về nộp bài nhóm
 có một khoảng ngập ngừng 0,70 giây. Đây là bài đo phát lại âm thanh để đầu vào giống nhau
 giữa các cấu hình. Transcript và thời gian đều thu từ pipeline chạy thật.
@@ -88,7 +100,7 @@ Số đo mỗi lượt và transcript của năm cấu hình được lưu cục
 
 | Tình huống | Hành vi mong muốn | Đã kiểm tra? |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Có, xem bốn câu ngoài phạm vi trong báo cáo CP5. |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự khi tài liệu thiếu dữ kiện. | Có, xem bốn câu ngoài phạm vi trong báo cáo CP5 và lượt đánh giá lại. |
 | STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | Bot hỏi lại ở câu 1. Ở câu 4 và 15, STT nghe sai nhưng bot đưa chỉ dẫn sai hoặc từ chối. |
 | Người dùng ngắt lời | Dừng TTS của lượt đang phát và tiếp nhận câu hỏi mới khi `ALLOW_INTERRUPTIONS=true`. | Có. Phiên demo ghi `interrupted=true` khi người dùng nói chen, sau đó bot trả lời câu hỏi mới về nhóm. |
 | Provider lỗi 401/429/timeout | Kiểm tra key và hạn mức bằng `voice-agent check --online`, xem log service nếu lỗi xảy ra khi đang chạy. | Truy cập thành công trong lần chạy đánh giá. Chưa thử ép lỗi 401/429/timeout. |
