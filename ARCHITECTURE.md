@@ -1,62 +1,103 @@
 # Voice Agent Architecture Record
 
-Team cập nhật tài liệu này cùng source. Ghi quyết định kiểm chứng được (số liệu, file, lệnh),
-không ghi API key. `voice-agent submission-check` fail nếu còn chữ `TODO`.
-
-> 👀 Xem bài mẫu đã điền đầy đủ, có sơ đồ và biểu đồ: [`ARCHITECTURE.example.md`](docs/examples/ARCHITECTURE.example.md)
-
 ## 1. System overview
 
-Mô tả luồng từ âm thanh người dùng đến âm thanh trả lời, gồm transport, VAD, STT, LLM, tool,
-TTS và nơi ghi transcript. Sửa sơ đồ nếu bạn thay đổi pipeline.
+Trợ lý Lab Day 26 hướng dẫn học viên Track 3 làm và nộp bài Voice Agent bằng tiếng Việt.
+Phạm vi gồm checkpoint, tiêu chí chấm, đánh giá, video demo và quy định nộp bài trong repo.
 
 ```text
-Mic ─► WebRTC ─► VAD ─► STT ─► LLM ◄──► search_knowledge
-                                │
-Loa ◄── WebRTC ◄──────── TTS ◄──┘
+Mic ─► SmallWebRTC ─► STT ─► Bộ gom lượt nói (Silero VAD + smart-turn)
+                                     │
+                                     ▼
+Loa ◄── SmallWebRTC ◄── TTS ◄─────── LLM ◄──► search_knowledge ◄── FAQ
 ```
 
-TODO: domain đã chọn, người dùng mục tiêu, phạm vi câu hỏi agent được trả lời.
+Pipecat gửi âm thanh vào STT và dùng VAD cùng smart-turn để xác định khi nào lượt nói kết thúc.
+LLM tra FAQ trước khi trả lời. TTS phát câu trả lời qua WebRTC. Bộ gom lượt người dùng và
+bộ gom lượt bot ghi câu nhận dạng, câu trả lời và cờ ngắt lời vào `logs/transcript-*.jsonl`.
 
 ## 2. Thành phần và cấu hình chốt
 
 | Thành phần | Provider / model | Tham số chính | Lý do chọn |
 | --- | --- | --- | --- |
-| STT | TODO | TODO | TODO |
-| LLM | TODO | TODO | TODO |
-| TTS | TODO | TODO | TODO |
-| VAD / turn-taking | TODO | TODO | TODO |
-| Knowledge base | TODO (số mục, nguồn) | `KB_TOP_K`, `KB_MIN_SCORE` | TODO |
+| STT | OpenAI `gpt-4o-transcribe` | `AGENT_LANGUAGE=vi` | Nhận dạng tiếng Việt, dùng cùng provider với pipeline đã đo. |
+| LLM | OpenAI `gpt-4.1-mini` | `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300` | Hỗ trợ function calling và câu trả lời ngắn cho TTS. |
+| TTS | OpenAI `gpt-realtime-2.1-mini` | `TTS_VOICE=marin`, `TTS_SPEED=1.0` | Phát giọng nói theo luồng ở tốc độ thử nghiệm. |
+| VAD / turn-taking | Silero VAD và smart-turn của Pipecat | `VAD_STOP_SECS=0.4`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | Kết quả đo CP4 ở mức 0,4 giây đạt 3/5 câu đúng và không tách câu ngập ngừng. |
+| Knowledge base | 21 mục trong `knowledge/faq.md`, tổng hợp từ tài liệu lab | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | Tra cứu theo từ khóa tiếng Việt đã bỏ dấu, ưu tiên khớp tiêu đề. Ngưỡng 0,2 đạt 22/22 ở CP3. |
 
 ## 3. Grounding và an toàn
 
-TODO: system prompt bắt buộc điều gì; khi nào gọi tool; xử lý `found=false`; cách tránh
-LLM trả lời ngoài tài liệu; thông tin nào không ghi vào log.
+System prompt yêu cầu LLM gọi `search_knowledge` với mọi câu hỏi kiến thức và chỉ dùng thông tin
+tool trả về. Nếu điểm của mọi mục thấp hơn ngưỡng, tool trả `found=false`. Prompt hướng dẫn bot
+từ chối lịch sự và gợi ý chủ đề khác. Câu chào hoặc cảm ơn có thể trả lời trực tiếp. Với câu nghe
+không rõ, bot được hướng dẫn hỏi lại ngắn gọn. Đây là ràng buộc bằng prompt, hiệu quả được kiểm
+tra bằng câu trả lời thực tế ở CP5.
+
+JSONL lưu văn bản, vai trò và thời điểm của lượt nói. Tóm tắt cấu hình trong log terminal che
+phần lớn giá trị API key. File `.env`, log thô, audio và video được giữ cục bộ. Báo cáo đánh giá
+chỉ trích nội dung cần để đối chiếu từng câu.
 
 ## 4. Thí nghiệm tuning
 
-Đo latency = từ lúc ngừng nói đến lúc nghe tiếng đầu tiên của bot (bấm giờ hoặc đọc TTFB
-trong log). Mỗi cấu hình hỏi cùng ≥ 5 câu.
+**Cách đo.** Chạy bot qua WebRTC với các dịch vụ OpenAI của cấu hình gốc. Mỗi cấu hình
+dùng cùng năm đoạn tiếng Việt do giọng Microsoft An trên Windows đọc. Câu về nộp bài nhóm
+có một khoảng ngập ngừng 0,70 giây. Đây là bài đo phát lại âm thanh để đầu vào giống nhau
+giữa các cấu hình. Transcript và thời gian đều thu từ pipeline chạy thật.
+
+- **Độ trễ** tính từ cuối đoạn tiếng nói phát đi đến khung âm thanh phản hồi đầu tiên ở
+  client WebRTC. Cùng một đồng hồ đo hai mốc, dùng ngưỡng RMS 200 trên hai khung liên tiếp
+  để xác định âm thanh phản hồi.
+- **Bị cắt lời** tính một lần nếu một câu hỏi bị chia thành nhiều lượt trong transcript
+  hoặc client nhận âm thanh bot trước khi phát xong câu hỏi.
+- **Đúng** khi transcript trả lời khớp FAQ về thời lượng video, việc mỗi thành viên tự nộp
+  bài, tối thiểu 15 mục FAQ và ngưỡng retrieval 80%, hoặc từ chối đúng câu hỏi về lịch buổi
+  học tiếp theo.
+
+Các phép thử 0–3 chỉ thay đổi `VAD_STOP_SECS`. Phép thử 4 giữ `VAD_STOP_SECS=0.4`
+như phép thử 1 và chỉ thay đổi `AGENT_PERSONA` để truy vấn theo từ khóa của câu hỏi.
+Mọi cấu hình giữ `VAD_CONFIDENCE=0.7`,
+`ALLOW_INTERRUPTIONS=true`, `KB_MIN_SCORE=0.2`, `KB_TOP_K=3`, `LLM_TEMPERATURE=0.3`
+và `LLM_MAX_TOKENS=300`.
+STT dùng `gpt-4o-transcribe`, LLM dùng `gpt-4.1-mini`, TTS dùng `gpt-realtime-2.1-mini`
+với giọng `marin` ở tốc độ 1.0. Môi trường đo là Windows 11, Python 3.12.10,
+Pipecat 1.18.0 và máy Intel Core i5-11300H kết nối Wi-Fi. Client và bot chạy trên cùng máy.
 
 | # | Thay đổi so với baseline | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
 | --- | --- | ---: | ---: | ---: | --- |
-| 0 | Baseline (`.env.example`) | TODO | TODO | TODO | TODO |
-| 1 | TODO | TODO | TODO | TODO | TODO |
-| 2 | TODO | TODO | TODO | TODO | TODO |
-| 3 | TODO | TODO | TODO | TODO | TODO |
+| 0 | Baseline, `VAD_STOP_SECS=0.2` | 5,14 | 0 | 2/5 | Đúng câu ngưỡng retrieval và từ chối đúng câu ngoài phạm vi. |
+| 1 | `VAD_STOP_SECS=0.4` | 4,73 | 0 | 3/5 | Trả lời đúng thêm câu về số mục FAQ. STT nghe sai câu hỏi về video và cụm “link repo”. |
+| 2 | `VAD_STOP_SECS=0.6` | 5,69 | 1 | 2/5 | Câu ngập ngừng bị tách thành hai lượt. |
+| 3 | `VAD_STOP_SECS=1.0` | 6,34 | 0 | 2/5 | Độ trễ trung bình cao nhất trong các phép thử VAD. |
+| 4 | Như phép thử 1, bổ sung gợi ý từ khóa vào `AGENT_PERSONA` | 4,63 | 0 | 3/5 | Trả lời đúng câu nộp bài nhóm, từ chối nhầm câu về số mục FAQ. |
 
-Kết luận cấu hình chốt và trade-off: TODO
+**Cấu hình chốt** là `VAD_STOP_SECS=0.4` với persona gốc (phép thử 1). So với baseline,
+độ trễ trung bình giảm từ 5,14 xuống 4,73 giây, số câu đúng tăng từ 2/5 lên 3/5 và câu có
+khoảng dừng vẫn được ghi thành một lượt. Hai cấu hình 0,4 giây cùng đúng 3/5 câu và cùng có
+0 lần bị cắt lời. Chênh lệch 0,10 giây được quan sát từ một lượt đo mỗi câu, nên chọn cấu
+hình chỉ cần chỉnh một tham số.
+
+Trong các lượt đo, STT có lúc nghe sai “video” và “link repo”. Một số truy vấn được LLM
+viết lại với cụm “lab Day 26” làm mục tổng quan xếp trên mục cần tìm. Đây là hai nguồn lỗi
+quan sát được khi phát cùng bộ audio qua pipeline, dù kiểm tra retrieval bằng văn bản ở
+CP3 đạt 100%.
+
+Số đo mỗi lượt và transcript của năm cấu hình được lưu cục bộ trong `logs/cp4/`.
 
 ## 5. Failure policy
 
 | Tình huống | Hành vi mong muốn | Đã kiểm tra? |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | TODO |
-| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | TODO |
-| Người dùng ngắt lời | TODO | TODO |
-| Provider lỗi 401/429/timeout | TODO | TODO |
-| Người dùng im lặng lâu | TODO | TODO |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Có, xem bốn câu ngoài phạm vi trong báo cáo CP5. |
+| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | Bot hỏi lại ở câu 1. Ở câu 4 và 15, STT nghe sai nhưng bot đưa chỉ dẫn sai hoặc từ chối. |
+| Người dùng ngắt lời | Dừng TTS của lượt đang phát và tiếp nhận câu hỏi mới khi `ALLOW_INTERRUPTIONS=true`. | Có. Phiên demo ghi `interrupted=true` khi người dùng nói chen, sau đó bot trả lời câu hỏi mới về nhóm. |
+| Provider lỗi 401/429/timeout | Kiểm tra key và hạn mức bằng `voice-agent check --online`, xem log service nếu lỗi xảy ra khi đang chạy. | Truy cập thành công trong lần chạy đánh giá. Chưa thử ép lỗi 401/429/timeout. |
+| Người dùng im lặng lâu | Pipeline dùng thời gian chờ mặc định 300 giây của Pipecat và kết thúc phiên khi hết thời gian chờ. | Chưa thử để phiên im lặng đủ 300 giây. |
 
 ## 6. Reproducibility
 
-TODO: phiên bản Python, `pipecat-ai`, model, lệnh chạy, phần cứng/mạng khi đo latency.
+Môi trường đo dùng Python 3.12.10 và Pipecat AI 1.18.0 trên Windows 11, CPU Intel Core
+i5-11300H, kết nối Wi-Fi. Model và tham số chốt nằm ở mục 2 và `.env.example`. Cài dự án
+bằng `python -m pip install -e ".[dev]"`, tạo `.env` từ mẫu và điền OpenAI key cục bộ. Dùng
+`voice-agent check --online` để kiểm tra truy cập, `voice-agent run` để chạy bot ở
+`http://localhost:7860/client` và `voice-agent eval` để chạy bộ câu hỏi retrieval offline.
