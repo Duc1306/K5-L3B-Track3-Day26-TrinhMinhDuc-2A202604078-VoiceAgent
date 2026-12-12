@@ -113,3 +113,22 @@ i5-11300H, kết nối Wi-Fi. Model và tham số chốt nằm ở mục 2 và `
 bằng `python -m pip install -e ".[dev]"`, tạo `.env` từ mẫu và điền OpenAI key cục bộ. Dùng
 `voice-agent check --online` để kiểm tra truy cập, `voice-agent run` để chạy bot ở
 `http://localhost:7860/client` và `voice-agent eval` để chạy bộ câu hỏi retrieval offline.
+
+## 7. Bonus C — Đo độ trễ tự động
+
+Mỗi phiên `PipelineWorker` có một `LatencyObserver`. Observer ghi thời điểm lần đầu đẩy
+`UserStoppedSpeakingFrame` và `BotStartedSpeakingFrame` theo chiều downstream, dùng chung đồng
+hồ pipeline đơn vị nano giây. Mỗi số đo cần đủ hai sự kiện từ cùng một lượt. Khi người dùng
+bắt đầu nói lại hoặc pipeline bị ngắt trước lúc bot phát tiếng, observer bỏ mốc đang chờ để
+tránh ghép nhầm hai lượt.
+
+Transcript thêm dòng `role=metric`, `event=latency` với `user_stopped_ns`, `bot_started_ns` và
+`latency_s`. Lệnh `voice-agent latency "logs/transcript-*.jsonl"`
+đọc các bản ghi đo, in số mẫu, trung bình và p90. p90 lấy mẫu ở vị trí làm tròn lên của 90%
+trong dãy giá trị đã sắp xếp.
+
+Mốc `UserStoppedSpeakingFrame` là lúc Pipecat xác nhận kết thúc lượt. Mốc
+`BotStartedSpeakingFrame` nằm ở transport đầu ra. Hai mốc này đo thời gian xử lý trong pipeline
+sau khi lượt đã được xác nhận. Mục 4 dùng khoảng thời gian từ cuối đoạn audio đầu vào đến lúc
+client WebRTC nhận âm thanh, nên có thêm thời gian nhận dạng, xác nhận lượt và truyền âm thanh.
+Đối chiếu số đo trước và sau ở [báo cáo đánh giá](docs/EVALUATION.md).

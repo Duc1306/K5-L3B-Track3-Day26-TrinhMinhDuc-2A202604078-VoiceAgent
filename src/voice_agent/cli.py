@@ -1,17 +1,22 @@
-"""CLI: voice-agent {check, ask, eval, run, submission-check}."""
+"""CLI: voice-agent {check, ask, eval, latency, run, submission-check}."""
 
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
+import statistics
 import subprocess
 import sys
+from glob import glob
+from pathlib import Path
 
 from .config import PROJECT_ROOT, ConfigError, load_config
 from .evaluation import accuracy, load_cases, run_eval
 from .knowledge import KnowledgeBase
 from .tools import search_knowledge
+from .transcript import read_transcript
 
 EVAL_PATH = PROJECT_ROOT / "eval" / "questions.json"
 
@@ -117,6 +122,43 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0 if acc >= MIN_EVAL_ACCURACY else 1
 
 
+def cmd_latency(args: argparse.Namespace) -> int:
+    paths: set[Path] = set()
+    samples: list[float] = []
+    try:
+        for pattern in args.paths:
+            path = Path(pattern)
+            matches = [path] if path.is_file() else [Path(name) for name in glob(pattern)]
+            files = {match.resolve() for match in matches if match.is_file()}
+            if not files:
+                raise ValueError(f"Không tìm thấy file transcript khớp {pattern!r}")
+            paths.update(files)
+
+        for path in sorted(paths):
+            for record in read_transcript(path):
+                if not isinstance(record, dict):
+                    raise ValueError(f"{path} có dòng transcript không hợp lệ")
+                if record.get("role") != "metric" or record.get("event") != "latency":
+                    continue
+                value = record.get("latency_s")
+                if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                    raise ValueError(f"{path} có số đo latency_s không hợp lệ")
+                samples.append(value)
+    except (ValueError, OSError, OverflowError) as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 1
+
+    if not samples:
+        print("Chưa có số đo độ trễ trong các transcript này.", file=sys.stderr)
+        return 1
+
+    p90 = sorted(samples)[math.ceil(0.9 * len(samples)) - 1]
+    print(f"Đã đo {len(samples)} lượt trong {len(paths)} file.")
+    print(f"Trung bình {statistics.mean(samples):.3f} s")
+    print(f"P90 {p90:.3f} s")
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Chạy Pipecat runner. Runner cần ``bot()`` nằm trong module __main__."""
     try:
@@ -213,6 +255,12 @@ def build_parser() -> argparse.ArgumentParser:
     ev = sub.add_parser("eval", help="Đo retrieval accuracy trên eval/questions.json (offline)")
     ev.add_argument("--path", default=EVAL_PATH)
     ev.set_defaults(func=cmd_eval)
+
+    latency = sub.add_parser("latency", help="Tính độ trễ trung bình và p90 từ transcript")
+    latency.add_argument(
+        "paths", nargs="+", help="File JSONL hoặc mẫu glob, ví dụ logs/transcript-*.jsonl"
+    )
+    latency.set_defaults(func=cmd_latency)
 
     run = sub.add_parser("run", help="Chạy voice agent, mở http://localhost:7860/client")
     run.add_argument("--host", default="localhost")

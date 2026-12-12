@@ -19,4 +19,4 @@ Link video: [Voice Agent Day 26 - Demo](https://drive.google.com/file/d/1LWMZr-8
 
 | Công cụ | Dùng cho phần nào |
 | --- | --- |
-| ChatGPT (Codex) | Soạn FAQ và bộ câu hỏi eval, cấu hình trợ lý, bổ sung gợi ý từ vựng STT và kiểm tra tài liệu trước khi trả lời, viết kịch bản phát lại âm thanh, tổng hợp số đo và transcript thật, hoàn thiện tài liệu và hỗ trợ quay demo. |
+| ChatGPT (Codex) | Soạn FAQ và bộ câu hỏi eval, cấu hình trợ lý, bổ sung gợi ý từ vựng STT và kiểm tra tài liệu trước khi trả lời, viết observer đo độ trễ, lệnh CLI và test cho bonus C, viết kịch bản phát lại âm thanh, tổng hợp số đo và transcript thật, hoàn thiện tài liệu và hỗ trợ quay demo. |

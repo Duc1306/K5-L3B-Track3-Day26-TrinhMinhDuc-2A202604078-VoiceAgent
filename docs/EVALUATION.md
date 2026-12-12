@@ -120,3 +120,38 @@ văn bản qua cùng truy vấn FAQ và prompt. Tool tìm được mục chia s�
 và LLM vẫn từ chối trả lời về lịch bảo trì. Hai câu thử bổ sung không tính vào kết quả 18/22.
 
 Kết quả từng lượt và thử nghiệm văn bản lưu cục bộ trong `logs/cp5-grounding-v2/`.
+
+## 7. Bonus C — Đo độ trễ tự động
+
+Phát lại cùng năm đoạn âm thanh của các câu 1, 7, 14, 18 và 19 qua WebRTC, trước và sau khi
+gắn observer. Cả hai lần dùng `VAD_STOP_SECS=0.4` và các model đã nêu ở tài liệu kiến trúc.
+Độ trễ WebRTC tính từ cuối đoạn người dùng nói đến lúc client nhận âm thanh đầu tiên. Độ trễ
+tự động tính giữa hai frame trong pipeline. Mỗi hàng dưới đây dùng năm lượt cho độ trễ WebRTC.
+
+| Lần chạy | Bản ghi tự động | WebRTC TB (s) | WebRTC p90 (s) | Tự động TB (s) | Tự động p90 (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Trước khi gắn observer | 0/5 | 4,564 | 6,090 | — | — |
+| Sau khi gắn observer | 5/5 | 4,096 | 5,230 | 2,688 | 3,828 |
+
+| Câu eval | WebRTC trước (s) | WebRTC sau (s) | Tự động sau (s) |
+| ---: | ---: | ---: | ---: |
+| 1 | 6,090 | 5,230 | 3,828 |
+| 7 | 5,199 | 4,527 | 3,141 |
+| 14 | 4,418 | 4,261 | 2,859 |
+| 18 | 4,120 | 4,230 | 2,907 |
+| 19 | 2,995 | 2,230 | 0,703 |
+
+Ở cả năm lượt chạy sau, `latency_s` đúng bằng hiệu hai mốc nano giây chia cho một tỷ. p90
+dùng vị trí `ceil(0.9 × n)` trong dãy đã sắp xếp, nên với năm mẫu nó bằng mẫu lớn nhất.
+Hai cách đo bắt đầu ở các mốc khác nhau. WebRTC còn tính thời gian xác nhận lượt nói, STT và
+độ trễ nhận âm thanh ở client. Chênh lệch WebRTC giữa hai phiên cũng có thể chịu ảnh hưởng
+của mạng và thời gian phản hồi của dịch vụ.
+
+Bản ghi thực tế lưu cục bộ trong `logs/transcript-50ef61ed.jsonl` và
+`logs/transcript-d878a931.jsonl`. Lệnh thống kê trên log chạy sau cho kết quả:
+
+```text
+Đã đo 5 lượt trong 1 file.
+Trung bình 2.688 s
+P90 3.828 s
+```
