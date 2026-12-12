@@ -102,7 +102,7 @@ Số đo mỗi lượt và transcript của năm cấu hình được lưu cục
 | --- | --- | --- |
 | Câu hỏi ngoài tài liệu | Từ chối lịch sự khi tài liệu thiếu dữ kiện. | Có, xem bốn câu ngoài phạm vi trong báo cáo CP5 và lượt đánh giá lại. |
 | STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | Bot hỏi lại ở câu 1. Ở câu 4 và 15, STT nghe sai nhưng bot đưa chỉ dẫn sai hoặc từ chối. |
-| Người dùng ngắt lời | Dừng TTS của lượt đang phát và tiếp nhận câu hỏi mới khi `ALLOW_INTERRUPTIONS=true`. | Có. Phiên demo ghi `interrupted=true` khi người dùng nói chen, sau đó bot trả lời câu hỏi mới về nhóm. |
+| Người dùng ngắt lời | Dừng TTS của lượt đang phát và tiếp nhận câu hỏi mới khi `ALLOW_INTERRUPTIONS=true`. | Có. Phiên demo ghi `interrupted=true` khi người dùng nói chen, rồi bot trả lời câu hỏi mới về việc tự nộp link repo lên LMS. |
 | Provider lỗi 401/429/timeout | Kiểm tra key và hạn mức bằng `voice-agent check --online`, xem log service nếu lỗi xảy ra khi đang chạy. | Truy cập thành công trong lần chạy đánh giá. Chưa thử ép lỗi 401/429/timeout. |
 | Người dùng im lặng lâu | Pipeline dùng thời gian chờ mặc định 300 giây của Pipecat và kết thúc phiên khi hết thời gian chờ. | Chưa thử để phiên im lặng đủ 300 giây. |
 
